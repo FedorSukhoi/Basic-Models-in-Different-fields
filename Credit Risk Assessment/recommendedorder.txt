@@ -1,0 +1,21 @@
+🏆 Recommended Order for Your Project
+
+This gives you maximum learning + clean story:
+
+Dummy Classifier
+
+Logistic Regression
+
+Logistic Regression + Regularization
+
+Decision Tree
+
+Random Forest
+
+Gradient Boosting
+
+XGBoost / LightGBM
+
+Probability Calibration
+
+Threshold Optimization
