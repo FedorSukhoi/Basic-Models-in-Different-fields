@@ -1,6 +1,6 @@
 # Basic Models in Different Fields: an All-Round Dive into Regression and Classification Problems
 
-## Predicting House prices using different Regression models
+## Predicting House prices using Regression models
 
 This subproject started from an article by Codedex on building a Linear Regression Model.
 https://www.codedex.io/projects/predict-home-prices-with-python-and-linear-regression
@@ -342,4 +342,234 @@ For every individual customer, the interest rate is the main thing affecting the
 
 ### Conclusion
 
-In conclusion, using this dataset, different models achieve close to identical results in terms of ROC AUC differently. Logistic Regression works fine when scaled, just as optimized GB does. It means that there is a cap for relatively simple models, and all of them get close to it, achieving a high result of ~0.89
+In conclusion, using this dataset, different models achieve close to identical results in terms of ROC AUC differently. Logistic Regression works fine when scaled, just as optimized GB does. It means that there is a cap for relatively simple models, and all of them get close to it, achieving a high result of ~0.89.
+
+## Fraud Detection: familiar models, different processes
+
+#### Goal: Understand what makes fraud detection unique in the field of ML problems, achieve great models' performance, and explain how fraud detection models work in understandable terms.
+
+### Data
+
+Kaggle dataset: https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud
+
+### Data Overview
+
+284315 non-fraud transactions, 492 fraudulent transactions. Most transactions are small, with some outliers.
+
+![alt text](<Fraud Detection/Transactionamountdistribution.png>)
+
+Only addition to the dataset: log_amount. 
+
+### Baseline
+
+Baselin regression model performs well for a baseline model:
+
+- ROC-AUC: 0.9718520128225742
+- PR-AUC: 0.719430316908388
+
+![alt text](<Fraud Detection/LogregConfusionMatrix.png>)3
+
+Confusion matrix shows 8 missed frauds, and 1381 wrongfully flagged operations.
+
+### Threshold Analysis
+
+I have discovereed that if the baseline model predicts a fraud probability ≥ 0.447, it flags transaction as fraud, else lets the transaction pass. This indicates that for now the model is useful, but not strong enough
+
+### Feature Engineering
+
+I started working on additional metrics to figure out how it could potentially help model's decision-making. 
+
+#### PCA Energy
+
+The first one was the pca_energy, or Global Anomaly Score, derived from all Vi-columns. 
+
+![alt text](<Fraud Detection/LogPCAEnergyDistribution.png>)
+
+There is a small tail of outliers, so this turned out to be a great indicator for Fraud Detection.
+
+![alt text](<Fraud Detection/FraudRatebyPCAEnergyDecile.png>)
+
+This barplot clearly shows how effectively fraud is separated by PCA Energy. 
+
+- Fraud rate is near zero in low–mid PCA energy deciles
+- Fraud rate increases gradually
+- Explodes in the top decile (last bar)
+
+Top decile fraud rate is ~1.5–1.6%. At an overall rate of 0,17% this is amazing. Also, none of the other bars are close to both levels.
+
+However, a column with amount*pca can tell be even more powerful.
+
+| Amount | PCA Energy | Interpretation     |
+| ------ | ---------- | ------------------ |
+| Small  | High       | Possible probe     |
+| Large  | Low        | Normal big spender |
+| Large  | High       |  Very suspicious   |
+
+#### PCA Energy * Amount
+
+![alt text](<Fraud Detection/FraudRatebyAmount*PCAEnergyDecile.png>)
+
+Amount * PCA is different, compared to just PCA:
+- Middle buckets mix different behaviors
+- Early deciles can contain small-but-weird or large-but-normal transactions
+
+
+| Amount | Anomaly | Risk         |
+| ------ | ------- | ------------ |
+| Small  | Low     | Low          |
+| Small  | High    | Medium       |
+| Large  | Low     | Medium       |
+| Large  | High    | Very high    |
+
+Non-monotonicity is more acceptable and expected here.
+
+#### Rebuilding and adjusting for new features
+
+I dropped some columns that could have lead to instability. After that, I ended up building two different models. First showed slight improvement upon the baseline, however relied heavily on the amount_pca_energy feature. After that, I've decided to see if a regularized model would perform worse:
+
+| Metric                     | Before   | After (C=0.1) | Interpretation        |
+| -------------------------- | -------- | ------------- | --------------------- |
+| ROC-AUC                    | ~0.97255 | ~0.97256      | No change (expected)  |
+| PR-AUC                     | ~0.7340  | ~0.7285       | Tiny drop, negligible |
+| Recall                     | ~91%     | ~91%          | Stable                |
+| Precision (best threshold) | ~8.8%    | ~9.0%         | Slight improvement    |
+| Flag rate                  | ~1.76%   | ~1.73%        | Slightly better       |
+
+When controlling the model, PR-AUC drops, but it is still better, compared to the baseline one, and the threshold actually starts to go up to ~0,62.
+
+### Tree-Based Models
+
+Lastly, I wanted to see if tree-based models like Random Forests or Gradient Boosting would be better, compared to the models built previously.
+
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>flag_rate</th>
+      <th>log_precision</th>
+      <th>log_recall</th>
+      <th>rf_precision</th>
+      <th>rf_recall</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>0.030</td>
+      <td>0.052476</td>
+      <td>0.908163</td>
+      <td>0.052879</td>
+      <td>0.918367</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>0.020</td>
+      <td>0.077661</td>
+      <td>0.908163</td>
+      <td>0.079156</td>
+      <td>0.918367</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>0.015</td>
+      <td>0.104094</td>
+      <td>0.908163</td>
+      <td>0.103806</td>
+      <td>0.918367</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+When comparing to optimized LogReg, RF is finding:
+- Slight nonlinear refinements
+- Slightly better recall
+- No dramatic re-ranking
+
+After that I tested a GB model, which turned out to be unsuitable for the dataset, leading to the conclusions that the dataset has:
+
+- Very strong linear fraud signal
+- Limited nonlinear interactions
+- High separability already
+- Few “hidden fraud pockets” left to discover
+
+Gradient Boosting has nothing useful to add without changing the objective, which led to worse performance. Evaluating models at differnet flag rates shows that at:
+- 3.0% flag rate: No difference
+- 2.0% flag rate: Trees are better
+- 1.5% flag rate: XGB performs best, but the difference is noise-level
+
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>flag_rate</th>
+      <th>log_precision</th>
+      <th>log_recall</th>
+      <th>rf_precision</th>
+      <th>rf_recall</th>
+      <th>xgb_precision</th>
+      <th>xgb_recall</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>0.030</td>
+      <td>0.052476</td>
+      <td>0.908163</td>
+      <td>0.052879</td>
+      <td>0.918367</td>
+      <td>0.052941</td>
+      <td>0.918367</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>0.020</td>
+      <td>0.077661</td>
+      <td>0.908163</td>
+      <td>0.079156</td>
+      <td>0.918367</td>
+      <td>0.078901</td>
+      <td>0.908163</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>0.015</td>
+      <td>0.104094</td>
+      <td>0.908163</td>
+      <td>0.103806</td>
+      <td>0.918367</td>
+      <td>0.105325</td>
+      <td>0.908163</td>
+    </tr>
+  </tbody>
+</table>
+</div>
